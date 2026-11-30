@@ -627,10 +627,13 @@ export async function apply(ctx) {
   const sessions = ctx.get('sessions')
   const chatSettings = ctx.configForms.get('chat-enhancement' )
   installCodeReferences(ctx, chatSettings)
-  ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({
-    name: 'conversation.session.header.actions', id: 'job-list', priority: 100, order: 20,
-    locale: 'chat-enhancement-jobs', inject: () => ({ chatSettings }),
-  }, BackgroundJobList))
+  ctx.inject(['jobs'], scope => {
+    const watchRows = sessionId => scope.jobs.watchRows(sessionId)
+    return scope.slots.inject('conversation.session.header.actions', () => scope.slots.register({
+      name: 'conversation.session.header.actions', id: 'job-list', priority: 100, order: 20,
+      locale: 'chat-enhancement-jobs', inject: () => ({ chatSettings, hooks: { jobs: scope.jobs.state }, watchRows }),
+    }, BackgroundJobList))
+  })
   const mediaService = ctx.reflect.get('remote.chatMedia')
   const markdownService = ctx.reflect.get('remote.chatMarkdown')
   if (sessions === undefined || mediaService?.read === undefined || markdownService?.read === undefined) throw new Error('dsh-chat-enhancement preview services are unavailable.')

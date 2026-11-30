@@ -38,7 +38,7 @@ test(`问题及选项图文保留选择、提交和失败回退 (${url})`, { ski
     const dictionaries = new Map()
     const factories = []
     const slots = { inject(_key, fn) { fn() }, register(options, component) { registrations.push({ options, component }); return () => {} }, registerFactory(options, factory) { const entry = { options, factory }; factories.push(entry); return () => { factories.splice(factories.indexOf(entry), 1) } } }
-    const context = { slots, effect(fn) { disposers.push(fn()) }, locale: { register(name, values) { dictionaries.set(name, values); return () => { dictionaries.delete(name) } } }, remote: { async $mount() { return () => {} } }, get: () => ({}), configForms: { get: () => ({}) }, reflect: { provide: () => () => {}, get: () => ({ read() {} }) } }
+    const context = { slots, inject() {}, effect(fn) { disposers.push(fn()) }, locale: { register(name, values) { dictionaries.set(name, values); return () => { dictionaries.delete(name) } } }, remote: { async $mount() { return () => {} } }, get: () => ({}), configForms: { get: () => ({}) }, reflect: { provide: () => () => {}, get: () => ({ read() {} }) } }
     await chat.apply(context)
     questions.apply(context)
     assert.ok(dictionaries.has('proactive-answer'))

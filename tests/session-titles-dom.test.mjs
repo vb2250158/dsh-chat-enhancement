@@ -24,7 +24,7 @@ test('发布菜单在真实 React 和原语中显示等待、失败重试及成�
   try {
     vm.runInNewContext(await readFile(new URL('../lib/client.js', import.meta.url), 'utf8'), { document, setTimeout, clearTimeout, window: { __ModuleLoader__: { load(value) { entry = value } } } })
     const plugin = entry.factory(name => name === 'react' ? React : name === '@deepseek-ai/dsh-client-ui-goal' ? {} : primitives)
-    await plugin.apply({ effect(fn) { disposers.push(fn()) }, locale: { register(id, value) { dictionaries.set(id, value); return () => {} } }, remote: { async $mount() { return () => {} } }, get: () => ({}), configForms: { get: () => ({}) }, reflect: { provide: () => () => {}, get: () => ({ read() {} }) }, slots: { inject(_, fn) { fn() }, register(options, component) { registrations.push({ options, component }); return () => {} } } })
+    await plugin.apply({ inject() {}, effect(fn) { disposers.push(fn()) }, locale: { register(id, value) { dictionaries.set(id, value); return () => {} } }, remote: { async $mount() { return () => {} } }, get: () => ({}), configForms: { get: () => ({}) }, reflect: { provide: () => () => {}, get: () => ({ read() {} }) }, slots: { inject(_, fn) { fn() }, register(options, component) { registrations.push({ options, component }); return () => {} } } })
     const menu = registrations.find(row => row.options.id === 'chat-enhancement-auto-rename')
     assert.ok(menu)
     let release, closed = false, calls = 0

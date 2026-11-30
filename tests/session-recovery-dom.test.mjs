@@ -29,6 +29,7 @@ test('发布产物用真实按钮呈现单行恢复提示，确认去重、失�
     const registrations = []
     const locales = new Map()
     await plugin.apply({
+      inject() {},
       effect(callback) { disposers.push(callback()) },
       locale: { register(id, value) { locales.set(id, value); return () => locales.delete(id) } },
       remote: { async $mount() { return () => {} } }, get: () => ({}),

@@ -7,6 +7,11 @@
 - 保存未接入 composer 的附件 UI 实验、独立合成浏览器验证与脱敏设计文档；补齐两个插件入口的六种列表元数据语言，不改变当前安装 pin。
 
 
+## 0.3.85 (2026-11-30)
+
+- 会话页后台任务菜单使用 DSH 的会话任务服务，保留命令说明、运行状态、失败原因和耗时。切换会话时释放订阅。
+- Use the DSH job service for the conversation header menu and match current job identifiers to recorded command descriptions. Release the roster subscription on session changes or unload.
+
 ## 0.3.84 (2026-10-30)
 
 - 补齐客户端 `remote.session` 注入，修复空模型目录缓存下运行中及回复操作行的模型标签；保留官方折叠与共享模型选择。

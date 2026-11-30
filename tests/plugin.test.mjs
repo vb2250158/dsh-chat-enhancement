@@ -244,8 +244,12 @@ test('show_image writes its managed attachment into the session tool result', as
 test('client preserves media, jobs and settings while leaving folding to DSH', async () => {
   const plugin = await loadBrowserPlugin()
   const registrations = []
+  const jobsState = { rows: {} }
+  const watches = []
   const context = {
     effect(callback) { callback() },
+    inject(services, callback) { assert.deepEqual([...services], ['jobs']); callback(this) },
+    jobs: { state: jobsState, watchRows(id) { watches.push(id); return () => watches.pop() } },
     locale: { register(namespace, dictionaries) { assert.ok(['chat-enhancement-session-statistics', 'chat-enhancement-goal-metrics', 'chat-enhancement-question-content', 'chat-enhancement-annotations', 'chat-enhancement-jobs', 'chat-enhancement-recovery', 'chat-enhancement-titles'].includes(namespace)); assert.ok(dictionaries.en); return () => {} } },
     remote: { async $mount() { return () => {} } },
     get(name) { return name === 'sessions' ? { binding() {} } : undefined },
@@ -276,6 +280,12 @@ test('client preserves media, jobs and settings while leaving folding to DSH', a
   assert.equal(jobList.options.name, 'conversation.session.header.actions')
   assert.equal(jobList.options.priority, 100)
   assert.equal(jobList.component.name, 'BackgroundJobList')
+  const jobFace = jobList.options.inject()
+  assert.equal(jobFace.hooks.jobs, jobsState)
+  const stopWatch = jobFace.watchRows('session-one')
+  assert.deepEqual(watches, ['session-one'])
+  stopWatch()
+  assert.deepEqual(watches, [])
   assert.equal(registrations.some(({ options }) => options.name === 'conversation.chat.node'), false)
   const autoplayController = registrations.find(({ options }) => options.id === 'chat-enhancement-media-autoplay-session')
   assert.equal(autoplayController.options.name, 'conversation.input.dock')

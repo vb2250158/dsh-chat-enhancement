@@ -1,12 +1,14 @@
+const jobAcknowledgement = 'started background job '
+
 /** 后台任务说明来自同会话已记录的工具调用，不修改任务注册信息。 */
 export function backgroundJobDescriptions(nodes, jobs) {
   const descriptions = new Map()
   const byId = new Map(jobs.map(job => [job.id, job]))
   for (const node of nodes ?? []) {
     if (node.kind !== 'tool-result' || node.isError || !['bash', 'pwsh'].includes(node.call?.name)) continue
-    const acknowledgement = node.content?.find(part => part.type === 'text' && /^started background job (?:bash|pwsh)-\d+$/u.test(part.text))
+    const acknowledgement = node.content?.find(part => part.type === 'text' && part.text.startsWith(jobAcknowledgement) && byId.has(part.text.slice(jobAcknowledgement.length)))
     if (!acknowledgement) continue
-    const id = acknowledgement.text.slice('started background job '.length)
+    const id = acknowledgement.text.slice(jobAcknowledgement.length)
     const job = byId.get(id)
     // 宿主重启后任务编号可能复用；旧结果不能为新任务提供说明。
     if (!job || job.kind !== node.call.name || node.time < job.startedAt || node.callTime === null || node.callTime > job.startedAt) continue
@@ -47,14 +49,15 @@ const noBackgroundJobs = []
 const backgroundJobDots = { running: 'ongoing', stopping: 'warning', completed: 'done', killed: 'warning', failed: 'error' }
 
 /** 公开 header action 的替换视图；普通任务保留命令、状态和耗时。 */
-export function BackgroundJobList({ sessionId, useSessions, useTrajectory, chatSettings, t }) {
-  const jobs = useSessions(state => state.jobsBySession[sessionId]) ?? noBackgroundJobs
+export function BackgroundJobList({ sessionId, useJobs, watchRows, useTrajectory, chatSettings, t }) {
+  const jobs = useJobs(state => state.rows[sessionId]) ?? noBackgroundJobs
   const nodes = typeof useTrajectory === 'function' ? useTrajectory(state => state.eventNodes) : undefined
   const preferences = settingsPreferences(useSettingsSnapshot(chatSettings))
   const [open, setOpen] = React.useState(false)
   const [now, setNow] = React.useState(Date.now)
   const liveCount = jobs.filter(backgroundJobLive).length
   const descriptions = React.useMemo(() => preferences.toolDescriptions === false ? new Map() : backgroundJobDescriptions(nodes, jobs), [nodes, jobs, preferences.toolDescriptions])
+  React.useEffect(() => watchRows(sessionId), [sessionId, watchRows])
   React.useEffect(() => { setOpen(false) }, [sessionId, jobs.length === 0])
   React.useEffect(() => {
     if (!open || liveCount === 0) return undefined
