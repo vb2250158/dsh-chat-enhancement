@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createRequire, registerHooks } from 'node:module'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import test from 'node:test'
+import { loadBrowserBundle } from './fixtures/browser-bundle.mjs'
 
 test('发布产物用真实按钮呈现单行恢复提示，确认去重、失败重试、忽略与卸载', { skip: !process.env.DSH_SOURCE_ROOT }, async () => {
   const sourceRoot = process.env.DSH_SOURCE_ROOT
@@ -15,14 +15,10 @@ test('发布产物用真实按钮呈现单行恢复提示，确认去重、失�
   const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true }
   const previous = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
-  const hooks = registerHooks({
-    resolve(specifier, context, next) { return specifier.endsWith('.css') ? { url: new URL(specifier, context.parentURL).href, shortCircuit: true } : next(specifier, context) },
-    load(url, context, next) { return url.endsWith('.css') ? { format: 'module', source: 'export default new Proxy({}, {get: (_, key) => String(key)})', shortCircuit: true } : next(url, context) },
-  })
   const root = require('react-dom/client').createRoot(document.getElementById('app'))
   const disposers = []
   try {
-    const primitives = await import(pathToFileURL(resolve(sourceRoot, 'packages/client/ui-primitives/lib/types/Button.js')).href)
+    const primitives = await loadBrowserBundle(resolve(sourceRoot, 'packages/client/ui-primitives/lib/client.js'))
     let entry
     vm.runInNewContext(await readFile(new URL('../lib/client.js', import.meta.url), 'utf8'), { window: { __ModuleLoader__: { load(value) { entry = value } } }, document, setTimeout, clearTimeout })
     const plugin = entry.factory(name => name === 'react' ? React : primitives)
@@ -102,7 +98,7 @@ test('发布产物用真实按钮呈现单行恢复提示，确认去重、失�
     await React.act(async () => root.unmount())
     for (const dispose of disposers.reverse()) if (typeof dispose === 'function') dispose()
     assert.equal(document.querySelector('style'), null)
-    hooks.deregister(); dom.window.close()
+    dom.window.close()
     for (const [key, descriptor] of Object.entries(previous)) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key] }
   }
 })

@@ -1,14 +1,24 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { emptySessionTitle, installSessionTitles } from '../src/session-titles.js'
 
-test('正式 Host 注册标题服务，首消息替换空会话名称，卸载移除服务', { skip: !process.env.DSH_HOME }, async () => {
+const sourceRoot = process.env.DSH_SOURCE_ROOT
+
+test('正式 Host 注册标题服务，首消息替换空会话名称，卸载移除服务', { skip: !process.env.DSH_HOME || !sourceRoot }, async t => {
   const require = createRequire(process.env.DSH_HOME + '/profiles/web/package.json')
   const { Context } = require('@deepseek-ai/cordis'), protocol = require('@deepseek-ai/dsh-typert-protocol')
-  const { Session, SessionId } = require('@deepseek-ai/dsh-session')
+  const { SessionId } = require('@deepseek-ai/dsh-session')
+  const { Session } = await import(pathToFileURL(resolve(sourceRoot, 'packages/core/session-store/lib/index.js')).href)
+  const { MemorySessionDataService } = await import(pathToFileURL(resolve(sourceRoot, 'packages/test-support/agent-loop-testkit/lib/index.js')).href)
   const ctx = new Context()
-  const session = Session.create(SessionId('fixture-host-title'))
+  t.after(() => ctx.fiber.dispose())
+  await ctx.plugin(MemorySessionDataService)
+  const data = await ctx.sessionData.create(SessionId('fixture-host-title'))
+  t.after(() => data.close())
+  const session = Session.fromData(data, { mode: 'create' })
   const events = []
   let state = { title: emptySessionTitle(session.header), source: { kind: 'user' } }
   for (const name of ['sessions', 'sessionTitle', 'sessionController', 'sessionProjections', 'agents']) ctx.provide(name)

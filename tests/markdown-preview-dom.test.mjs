@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createRequire, registerHooks } from 'node:module'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import test from 'node:test'
+import { loadBrowserBundle } from './fixtures/browser-bundle.mjs'
 
 const sourceRoot = process.env.DSH_SOURCE_ROOT
 test('Markdown 弹窗使用真实原语渲染代码块、脚注和关闭', { skip: !sourceRoot }, async () => {
@@ -15,15 +15,10 @@ test('Markdown 弹窗使用真实原语渲染代码块、脚注和关闭', { ski
   const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true }
   const old = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
-  const hooks = registerHooks({
-    resolve(specifier, context, next) { return specifier.endsWith('.css') ? { url: new URL(specifier, context.parentURL).href, shortCircuit: true } : next(specifier, context) },
-    load(url, context, next) { return url.endsWith('.css') ? { format: 'module', source: 'export default new Proxy({}, {get: (_, key) => String(key)})', shortCircuit: true } : next(url, context) },
-  })
   const root = require('react-dom/client').createRoot(document.getElementById('app'))
   const disposers = []
   try {
-    const base = resolve(sourceRoot, 'packages/client/ui-primitives/lib/types')
-    const primitives = Object.assign({}, ...await Promise.all(['Modal.js', 'Button.js', 'markdown/MarkdownText.js', 'icons/index.js'].map(file => import(pathToFileURL(resolve(base, file)).href))))
+    const primitives = await loadBrowserBundle(resolve(sourceRoot, 'packages/client/ui-primitives/lib/client.js'))
     const load = async file => {
       let result
       const win = Object.create(dom.window)
@@ -59,7 +54,7 @@ test('Markdown 弹窗使用真实原语渲染代码块、脚注和关闭', { ski
   } finally {
     await React.act(async () => root.unmount())
     for (const dispose of disposers.reverse()) if (typeof dispose === 'function') dispose()
-    hooks.deregister(); dom.window.close()
+    dom.window.close()
     for (const [key, descriptor] of Object.entries(old)) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]
   }
 })

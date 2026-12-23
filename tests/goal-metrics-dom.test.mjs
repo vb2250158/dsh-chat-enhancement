@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createRequire, registerHooks } from 'node:module'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import test from 'node:test'
+import { loadBrowserBundle } from './fixtures/browser-bundle.mjs'
 import { goalDuration } from '../src/goal-metrics-client.js'
 
 test('发布产物复用真实目标栏，计时刷新、编辑动作及完成尾注匹配消息', { skip: !process.env.DSH_SOURCE_ROOT }, async () => {
@@ -16,19 +16,15 @@ test('发布产物复用真实目标栏，计时刷新、编辑动作及完成�
     HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, getComputedStyle: dom.window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true }
   const previous = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
-  const hooks = registerHooks({
-    resolve(specifier, context, next) { return specifier.endsWith('.css') ? { url: new URL(specifier, context.parentURL).href, shortCircuit: true } : next(specifier, context) },
-    load(url, context, next) { return url.endsWith('.css') ? { format: 'module', source: 'export default new Proxy({}, { get: (_, key) => String(key) })', shortCircuit: true } : next(url, context) },
-  })
   const root = require('react-dom/client').createRoot(document.getElementById('app'))
   const disposers = [], intervals = new Set()
   try {
-    const primitives = await import(pathToFileURL(resolve(sourceRoot, 'packages/client/ui-primitives/lib/index.js')).href)
-    let goalEntry, entry
-    const sandbox = { document, window: { __ModuleLoader__: { load(value) { goalEntry = value } } } }
-    vm.runInNewContext(await readFile(resolve(sourceRoot, 'packages/client/ui-goal/lib/client.js'), 'utf8'), sandbox)
-    const goalRequire = createRequire(resolve(sourceRoot, 'packages/client/ui-goal/package.json'))
-    const goal = goalEntry.factory(name => name === '@deepseek-ai/dsh-client-ui-primitives' ? primitives : goalRequire(name))
+    const primitives = await loadBrowserBundle(resolve(sourceRoot, 'packages/client/ui-primitives/lib/client.js'))
+    const goal = await loadBrowserBundle(resolve(sourceRoot, 'packages/client/ui-goal/lib/client.js'), {
+      '@deepseek-ai/dsh-client-ui-primitives': primitives,
+      '@deepseek-ai/dsh-client-ui-primitives/client': primitives,
+    })
+    let entry
     vm.runInNewContext(await readFile(new URL('../lib/client.js', import.meta.url), 'utf8'), {
       document, setTimeout, clearTimeout,
       setInterval(fn) { intervals.add(fn); return fn }, clearInterval(fn) { intervals.delete(fn) },
@@ -65,7 +61,7 @@ test('发布产物复用真实目标栏，计时刷新、编辑动作及完成�
   } finally {
     await React.act(async () => root.unmount())
     for (const dispose of disposers.reverse()) if (typeof dispose === 'function') dispose()
-    hooks.deregister(); dom.window.close()
+    dom.window.close()
     for (const [key, descriptor] of Object.entries(previous)) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key] }
   }
 })

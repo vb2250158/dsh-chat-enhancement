@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.86 (2026-12-23)
+
+- 插件安装清单新增 DSH 0.4.0-alpha.1、Cordis 4.2.2-alpha.1、Schemastery 3.20.2-alpha.1、React 19.3.1，保留原版本范围。
+- The plugin manifest now accepts DSH 0.4.0-alpha.1, Cordis 4.2.2-alpha.1, Schemastery 3.20.2-alpha.1, React 19.3.1. Previous version ranges remain in the manifest.
+- 回归测试通过宿主构建的 UI 原语和当前会话接口验证聊天、标题、模型和恢复流程。
+- Regression tests use the built Host UI primitives and current session APIs for chat, titles, model labels, and recovery.
+
 ## Unreleased development source
 
 - Preserve isolated attachment UI experiments with public controls, focus-safe preview, synthetic browser checks and no composer registration; remove unverified illustration assets.

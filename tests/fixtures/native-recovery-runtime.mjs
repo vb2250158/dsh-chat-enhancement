@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const load = path => import(pathToFileURL(join(process.env.DSH_SOURCE_ROOT, path)).href)
 const { LlmAdapter, createUserMessage, createSystemMessage } = await load('packages/llm/llm/lib/index.js')
-const { SessionId, SessionSeq } = await load('packages/core/session/lib/index.js')
+const { buildSessionHeader, SessionId, SessionSeq } = await load('packages/core/session/lib/index.js')
 const { SUBAGENT_DESCRIPTOR_VERSION } = await load('packages/subagent/subagent/lib/index.js')
 export const inject = ['llm']
 
@@ -31,9 +31,9 @@ export function apply(ctx) {
   ctx.effect(() => ctx.llm.registerAdapter(['fixture'], new RecordedAdapter()))
   writeFileSync(join(base, 'loaded'), 'ready')
   ctx.inject(['agents', 'agentLoop', 'sessions', 'sessionPersistence', 'subagents'], ctx => {
-  const seed = async (id, text, meta = {}) => {
-    const session = ctx.sessions.prepare(id, { meta: { cwd: base, ...meta } })
-    const handle = await ctx.sessionPersistence.create(session.header)
+  const seed = async (id, text, meta = {}, childId) => {
+    const header = buildSessionHeader(id, { cwd: base, ...meta })
+    const handle = await ctx.sessionPersistence.create(header)
     const events = [
       { type: 'turn/start', data: { turn: 1 } },
       ...(meta.origin ? [{ type: 'subagent/descriptor', data: { version: SUBAGENT_DESCRIPTOR_VERSION, provider: 'spawn', mode: 'continuable', label: 'original child', agentProvider: 'fixture', agentModel: 'fixture' } }] : []),
@@ -42,6 +42,7 @@ export function apply(ctx) {
       { type: 'user/message', surfaceOp: 'append', data: createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } }) },
       { type: 'step/end', data: { turn: 1, step: 1 } },
       { type: 'turn/end', data: { turn: 1, reason: { kind: 'interrupted' } } },
+      ...(childId ? [{ type: 'subagent/catalog', data: { version: 3, mode: 'continuable', childId, childCreatedAt: header.createdAt, name: 'original-child', label: 'original child' } }] : []),
     ]
     try { await handle.append(events.map((event, index) => ({ ...event, seq: SessionSeq(index), time: index + 1 }))) }
     finally { await handle.close() }
@@ -59,7 +60,7 @@ export function apply(ctx) {
       await delay(20, undefined, { signal: abort.signal })
     }
     const rootId = SessionId('native-recovery-root'), childId = SessionId('native-recovery-child')
-    await seed(rootId, 'Finish the original root task')
+    await seed(rootId, 'Finish the original root task', {}, childId)
     const root = await ctx.agents.resume({ resumeSessionId: rootId, agentOptions: { provider: 'fixture', model: 'fixture' } })
     try {
       const accepted = root.agent.continueInterrupted(0)

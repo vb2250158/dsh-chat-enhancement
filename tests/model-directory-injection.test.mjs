@@ -39,16 +39,18 @@ for (const id of ['chat-enhancement-running-model', 'chat-enhancement-turn-model
       name: 'session-wire-fixture',
       apply(ctx) {
         ctx.provide('remote.session', {
-          async modelCatalog() { catalogCalls += 1; return { ok: true, value: catalog } },
           async selectModel() { assert.fail('Rendering a model label must not select a model') },
         })
+        ctx.provide('remote:models', { async catalog() { catalogCalls += 1; return { ok: true, value: catalog } } })
       },
     })
     root.provide('remote.goals', {})
+    root.provide('remote:subagents', {})
     // The gateway exposes namespace getters through the caller's traced context.
     class Remote extends cordis.Service {
       constructor(ctx) { super(ctx, 'remote') }
-      get session() { return this.ctx['remote.session'] }
+      get session() { return this.ctx['remote:session'] }
+      get models() { return this.ctx['remote:models'] }
       $on() { return () => {} }
       async $mount() { return () => {} }
     }
@@ -57,7 +59,7 @@ for (const id of ['chat-enhancement-running-model', 'chat-enhancement-turn-model
     for (const sessionId of ['first-session', 'second-session']) {
       scopes.set(sessionId, root.extend())
       const projection = store.createSnapshotStore({ next: selection })
-      bindings.set(sessionId, { session: { projections: { faceOf: () => projection }, getSnapshot: () => ({ blank: false }) } })
+      bindings.set(sessionId, { session: { projections: { faceOf: () => projection, seqOf: () => 0 }, getSnapshot: () => ({ blank: false }) } })
     }
     root.provide('sessions', { scope: id => scopes.get(id), binding: id => bindings.get(id), subagentAddress() {} })
     const registrations = new Map()
@@ -71,7 +73,7 @@ for (const id of ['chat-enhancement-running-model', 'chat-enhancement-turn-model
     root.provide('sidebarRight', {})
     root.provide('remote.chatMedia', { read() {} })
     root.provide('remote.chatMarkdown', { read() {} })
-    new ModelDirectoryResolver(root)
+    await root.plugin(ModelDirectoryResolver)
     await new Promise((resolve, reject) => {
       root.plugin({
         name: 'chat-model-label-integration', inject: [...plugin.inject],

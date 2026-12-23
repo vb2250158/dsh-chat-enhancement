@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createRequire, registerHooks } from 'node:module'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import vm from 'node:vm'
 import test from 'node:test'
+import { loadBrowserBundle } from './fixtures/browser-bundle.mjs'
 
 const sourceRoot = process.env.DSH_SOURCE_ROOT
 for (const [url, localImages] of [['https://harness.test/', true], ['dsh-app://app/', true], ['dsh-app://shell/', false]]) {
@@ -16,15 +16,10 @@ test(`问题及选项图文保留选择、提交和失败回退 (${url})`, { ski
   const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator, HTMLElement: dom.window.HTMLElement, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true }
   const old = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true, writable: true })
-  const hooks = registerHooks({
-    resolve(specifier, context, next) { return specifier.endsWith('.css') ? { url: new URL(specifier, context.parentURL).href, shortCircuit: true } : next(specifier, context) },
-    load(url, context, next) { return url.endsWith('.css') ? { format: 'module', source: 'export default new Proxy({}, {get: (_, key) => String(key)})', shortCircuit: true } : next(url, context) },
-  })
   const root = require('react-dom/client').createRoot(document.getElementById('app'))
   const disposers = []
   try {
-    const base = resolve(sourceRoot, 'packages/client/ui-primitives/lib/types')
-    const primitives = await import(pathToFileURL(resolve(base, 'index.js')).href)
+    const primitives = await loadBrowserBundle(resolve(sourceRoot, 'packages/client/ui-primitives/lib/client.js'))
     const load = async file => {
       let result
       const win = Object.create(dom.window)
@@ -36,13 +31,15 @@ test(`问题及选项图文保留选择、提交和失败回退 (${url})`, { ski
     const questions = await load(new URL('../../dsh-proactive-questioning/lib/client.js', import.meta.url))
     const registrations = []
     const dictionaries = new Map()
-    const factories = []
-    const slots = { inject(_key, fn) { fn() }, register(options, component) { registrations.push({ options, component }); return () => {} }, registerFactory(options, factory) { const entry = { options, factory }; factories.push(entry); return () => { factories.splice(factories.indexOf(entry), 1) } } }
-    const context = { slots, inject() {}, effect(fn) { disposers.push(fn()) }, locale: { register(name, values) { dictionaries.set(name, values); return () => { dictionaries.delete(name) } } }, remote: { async $mount() { return () => {} } }, get: () => ({}), configForms: { get: () => ({}) }, reflect: { provide: () => () => {}, get: () => ({ read() {} }) } }
+    const answerRules = new Set()
+    const uiConversation = { userText: { register(rule) { answerRules.add(rule); return () => answerRules.delete(rule) } } }
+    const slots = { inject(_key, fn) { fn() }, register(options, component) { registrations.push({ options, component }); return () => {} } }
+    const context = { slots, uiConversation, inject() {}, effect(fn) { disposers.push(fn()) }, locale: { register(name, values) { dictionaries.set(name, values); return () => { dictionaries.delete(name) } } }, remote: { async $mount() { return () => {} } }, get: () => ({}), configForms: { get: () => ({}) }, reflect: { provide: () => () => {}, get: () => ({ read() {} }) } }
     await chat.apply(context)
     questions.apply(context)
     assert.ok(dictionaries.has('proactive-answer'))
-    assert.equal(factories.filter(entry => entry.options.name === 'proactive-answer.message').length, 1)
+    assert.equal(answerRules.size, 1)
+    assert.equal(registrations.filter(({ options }) => options.name === 'conversation.user.text.node' && options.key === 'proactive-answer').length, 1)
     const rich = registrations.find(x => x.options.name === 'proactive.question.content')
     const dock = registrations.find(x => x.options.id === 'proactive-questioning-dock')
     const tool = registrations.find(x => x.options.key === 'queue_user_question')
@@ -102,7 +99,7 @@ test(`问题及选项图文保留选择、提交和失败回退 (${url})`, { ski
   } finally {
     await React.act(async () => root.unmount())
     for (const dispose of disposers.reverse()) if (typeof dispose === 'function') dispose()
-    hooks.deregister(); dom.window.close()
+    dom.window.close()
     for (const [key, descriptor] of Object.entries(old)) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]
   }
 })
